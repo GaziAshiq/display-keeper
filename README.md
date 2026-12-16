@@ -105,10 +105,9 @@ You should see one entry per display.
 ### 3. Get the code
 
 ```bash
-git clone <your-repo-url> ~/Projects/display-keeper
+git clone https://github.com/GaziAshiq/display-keeper.git ~/Projects/display-keeper
 ```
 
-(Or copy the folder over.)
 
 ### 4. Install DisplayKeeper
 
