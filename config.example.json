@@ -1,0 +1,8 @@
+{
+  "defaults": { "enabled": true, "bitDepths": [10, 8] },
+  "displays": {
+    "PUT-DISPLAY-UUID-HERE": { "enabled": true, "bitDepths": [8] }
+  },
+  "failureBackoffSeconds": 600,
+  "safetyCheckSeconds": 60
+}
