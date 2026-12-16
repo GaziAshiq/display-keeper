@@ -1,7 +1,17 @@
 import Foundation
 
+/// How a check treats a display that isn't on RGB Full.
+public enum CheckMode: Sendable {
+    /// Switch it to RGB Full. Used right after a reconnect, wake or startup,
+    /// which is when macOS itself changes the mode.
+    case enforce
+    /// Leave it alone and log it once. Used at all other times, so a mode the
+    /// user picked by hand (in BetterDisplay or System Settings) is kept.
+    case observe
+}
+
 public enum FixOutcome: Equatable, Sendable {
-    case alreadyFine, skippedDisabled, skippedBackoff, noMode, unrecognized
+    case alreadyFine, skippedDisabled, skippedBackoff, noMode, unrecognized, leftAlone
     case fixed(from: String, to: String)
     case failed(from: String)
 }
@@ -17,6 +27,7 @@ public final class Fixer: @unchecked Sendable {
     private var lastFailure: [String: Date] = [:]
     private var reportedUnknown: Set<String> = []
     private var betterDisplayReachable = true
+    private var reportedLeftAlone: [String: String] = [:]   // uuid -> mode.raw
     private let lock = NSLock()
 
     public init(control: DisplayControl, config: Config, settleDelay: TimeInterval = 1, verifyAttempts: Int = 8,
@@ -26,7 +37,7 @@ public final class Fixer: @unchecked Sendable {
     }
 
     @discardableResult
-    public func checkAll() -> [String: FixOutcome] {
+    public func checkAll(_ mode: CheckMode = .enforce) -> [String: FixOutcome] {
         lock.lock(); defer { lock.unlock() }
         var results: [String: FixOutcome] = [:]
         guard let displays = control.listDisplays() else {
@@ -41,7 +52,7 @@ public final class Fixer: @unchecked Sendable {
             betterDisplayReachable = true
         }
         for d in displays {
-            let r = check(d)
+            let r = check(d, mode)
             results[d.uuid] = r
             switch r {
             case let .fixed(from, to): log("\(d.name): fixed \(from) -> \(to)")
@@ -52,7 +63,7 @@ public final class Fixer: @unchecked Sendable {
         return results
     }
 
-    func check(_ d: DisplayInfo) -> FixOutcome {
+    func check(_ d: DisplayInfo, _ checkMode: CheckMode) -> FixOutcome {
         let policy = config.policy(uuid: d.uuid, name: d.name)
         guard policy.enabled else { return .skippedDisabled }
         guard let mode = control.currentMode(uuid: d.uuid) else { return .noMode }
@@ -62,7 +73,17 @@ public final class Fixer: @unchecked Sendable {
             }
             return .unrecognized
         }
-        guard shouldFix(mode) else { return .alreadyFine }
+        guard shouldFix(mode) else {
+            reportedLeftAlone[d.uuid] = nil
+            return .alreadyFine
+        }
+        if checkMode == .observe {
+            if reportedLeftAlone[d.uuid] != mode.raw {
+                reportedLeftAlone[d.uuid] = mode.raw
+                log("\(d.name): in \(mode.description), no reconnect or wake since; treating it as your choice and leaving it")
+            }
+            return .leftAlone
+        }
         if let t = lastFailure[d.uuid], now().timeIntervalSince(t) < config.failureBackoffSeconds {
             return .skippedBackoff
         }
@@ -73,6 +94,7 @@ public final class Fixer: @unchecked Sendable {
                 if settleDelay > 0 { Thread.sleep(forTimeInterval: settleDelay) }
                 if let new = control.currentMode(uuid: d.uuid), new.isRGBFull {
                     lastFailure[d.uuid] = nil
+                    reportedLeftAlone[d.uuid] = nil
                     return .fixed(from: mode.description, to: new.description)
                 }
             }

@@ -32,6 +32,8 @@ rm -f $BIN_DIR/display-rgb-watcher
 
 sed "s|__HOME__|$HOME|g" $LABEL.plist.template > $AGENT
 launchctl bootout gui/$uid/$LABEL 2>/dev/null || true
+# bootout returns before the agent is fully gone; bootstrap too early fails with error 5.
+for _ in {1..20}; do launchctl print gui/$uid/$LABEL >/dev/null 2>&1 || break; sleep 0.5; done
 launchctl bootstrap gui/$uid $AGENT
 echo "DisplayKeeper installed and running."
 echo "Logs: log stream --predicate 'subsystem == \"$LABEL\"'"

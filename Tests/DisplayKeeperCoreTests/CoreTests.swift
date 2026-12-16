@@ -121,3 +121,23 @@ final class OfflineControl: DisplayControl, @unchecked Sendable {
     f.checkAll()
     #expect(logs.count == 2 && logs[1].contains("reachable again"))
 }
+
+@Test func observeLeavesManualChoiceAlone() {
+    var logs: [String] = []
+    let c = FakeControl(modes: ["A": rgbLimited], results: [10: rgb10, 8: rgb8])
+    let f = Fixer(control: c, config: Config(), settleDelay: 0, log: { logs.append($0) })
+    #expect(f.checkAll(.observe)["A"] == .leftAlone)
+    #expect(f.checkAll(.observe)["A"] == .leftAlone)
+    #expect(c.setCalls.isEmpty)
+    #expect(logs.count == 1)            // logged once per mode, not every check
+    c.modes["A"] = ycbcr                 // user picks another non-RGB-Full mode
+    _ = f.checkAll(.observe)
+    #expect(logs.count == 2)
+}
+
+@Test func enforceAfterReconnectStillFixes() {
+    let c = FakeControl(modes: ["A": rgbLimited], results: [10: rgb10])
+    let f = Fixer(control: c, config: Config(), settleDelay: 0)
+    _ = f.checkAll(.observe)
+    if case .fixed = f.checkAll(.enforce)["A"] {} else { Issue.record("expected fixed after reconnect") }
+}

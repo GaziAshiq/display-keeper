@@ -85,7 +85,9 @@ GitHub Actions runs the build and tests on every pull request.
   respect the failure backoff, so a bad mode can't make the screen blank
   repeatedly.
 - **Leave deliberate choices alone.** HDR, and any display disabled in the
-  config, are never touched.
+  config, are never touched. Outside the enforce window after a reconfiguration,
+  wake or startup, a display is only observed, so a mode the user picked by hand
+  is kept.
 - **Log state changes once**, not on every check.
 - No new dependencies without discussing them first.
 

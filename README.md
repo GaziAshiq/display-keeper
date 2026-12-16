@@ -36,15 +36,24 @@ DisplayKeeper is a small Swift program that runs in the background as a
 **LaunchAgent** (`com.ashiq.display-keeper`). It starts at login and is
 restarted automatically if it ever stops.
 
-It checks your displays when:
+**When it acts.** macOS only changes a display's color mode when the display
+is reconfigured: it connects, wakes, or changes resolution or HiDPI. So
+DisplayKeeper enforces RGB Full only then, and respects your own choices the
+rest of the time.
 
-| Trigger | Delay | Why |
-|---|---|---|
-| A display connects, disconnects or changes mode | ~3 s | the normal case: reconnects |
-| The Mac or its screens wake | ~4 s | wake from sleep |
-| Every 60 s (safety check) | — | a range-only change (e.g. RGB Full → RGB Limited) fires no macOS event |
+| Event | What DisplayKeeper does |
+|---|---|
+| A display reconfigures (connect, power cycle, resolution or HiDPI change) | **Enforces** RGB Full for ~30 s (checks at 3, 12 and 30 s) |
+| The Mac or its screens wake | **Enforces** RGB Full for ~30 s |
+| DisplayKeeper starts (login, install) | **Enforces** RGB Full for ~30 s |
+| Every 60 s, at any other time | **Observes only**: logs a display that isn't on RGB Full, once, and leaves it |
 
-For each display, it:
+**Your manual choices are kept.** If you pick RGB Limited, YCbCr or a
+different bit depth in BetterDisplay or System Settings, that fires no display
+event, so DisplayKeeper leaves it. It goes back to RGB Full at the next
+reconnect or wake, which is when macOS would have reset it anyway.
+
+When enforcing, for each display it:
 
 1. Reads the current connection mode through **BetterDisplay's CLI**.
 2. Leaves it alone if it's already RGB Full, is **HDR** (chosen on purpose), is
@@ -138,7 +147,9 @@ launchctl print gui/$(id -u)/com.ashiq.display-keeper | grep state
 ~/.local/bin/display-keeper --once
 ```
 
-`--once` checks every display one time, prints the result and exits.
+`--once` checks every display one time, prints the result and exits. It always
+enforces, so it's also the quickest way to get back to RGB Full after a manual
+change.
 
 ---
 
@@ -165,7 +176,7 @@ The config lives at `~/.config/display-keeper/config.json`:
 | `enabled` | `false` = never touch this display. |
 | `bitDepths` | Bit depths to try, in order. The first one that gives RGB Full wins. |
 | `failureBackoffSeconds` | Wait after a failed switch before retrying that display. |
-| `safetyCheckSeconds` | How often the safety check runs. |
+| `safetyCheckSeconds` | How often the observe-only check runs (it logs, never changes anything). |
 
 Find a display's UUID:
 
@@ -219,14 +230,17 @@ You can also filter for `display-keeper` in the **Console** app.
 Typical log lines:
 
 ```
-display-keeper started
+display-keeper 1.1 started
 VY229HF: fixed 1920x1080 100.05Hz Fixed 8bit SDR RGB Limited ... -> ... RGB Full ...
+VY229HF: in ... YCbCr 4:4:4 Limited ..., no reconnect or wake since; treating it as your choice and leaving it
 P2710S: could not switch from ...; retrying after backoff
 BetterDisplay is not reachable (is it running, with CLI integration on?); waiting
 ```
 
-**Want to use HDR or YCbCr on purpose?** HDR is always left alone. For
-anything else, set `"enabled": false` for that display and restart.
+**Want a different color mode on purpose?** Pick it in BetterDisplay or System
+Settings. It's kept until the next reconnect or wake. HDR is always left alone.
+To keep a mode across reconnects too, set `"enabled": false` for that display
+and restart.
 
 **HiDPI** isn't managed by DisplayKeeper. macOS remembers the HiDPI choice per
 display. To change it:
@@ -244,7 +258,7 @@ Switching HiDPI reconnects the display; DisplayKeeper then restores RGB Full.
 | Symptom | Check |
 |---|---|
 | Nothing gets fixed | Is BetterDisplay running? Look for "not reachable" in the log. Run `betterdisplaycli get --identifiers`. |
-| A display stays washed out | Run `display-keeper --once`. If it says `skippedBackoff`, a switch failed recently; check that RGB Full exists for that refresh rate (`--connectionModeListAll`). Try a lower refresh rate or `"bitDepths": [8]`. |
+| A display stays washed out | Run `display-keeper --once`; it fixes the display right away. If the log says "treating it as your choice", the mode was changed by hand and that's expected. If `--once` says `skippedBackoff`, a switch failed recently; check that RGB Full exists for that refresh rate (`--connectionModeListAll`). Try a lower refresh rate or `"bitDepths": [8]`. |
 | `unrecognized` in `--once` output | BetterDisplay's output wording changed. Nothing is touched; update the parser in `ConnectionMode.swift`. |
 | Agent not running | `launchctl print gui/$(id -u)/com.ashiq.display-keeper`, then re-run `scripts/install.sh`. |
 | Screen blinks once after wake | Expected: that's the switch to RGB Full. |
@@ -334,6 +348,7 @@ behavior change. The `FakeControl` class there simulates displays.
 - Preferred refresh rate per display.
 - A macOS notification when a switch fails.
 - Reload the config without a restart.
+- A `pause` command, to keep a manual mode even across reconnects for a while.
 
 ---
 
