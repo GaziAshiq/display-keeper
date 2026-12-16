@@ -1,5 +1,7 @@
 # DisplayKeeper
 
+[![Tests](https://github.com/GaziAshiq/display-keeper/actions/workflows/tests.yml/badge.svg)](https://github.com/GaziAshiq/display-keeper/actions/workflows/tests.yml)
+
 Keeps your external displays the way you want them on macOS.
 
 Today it does one job: it keeps every external display on **RGB Full Range**.
