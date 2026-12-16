@@ -332,3 +332,9 @@ behavior change. The `FakeControl` class there simulates displays.
 - Preferred refresh rate per display.
 - A macOS notification when a switch fails.
 - Reload the config without a restart.
+
+---
+
+## License
+
+[MIT](LICENSE) © 2026 Gazi Ashiq
